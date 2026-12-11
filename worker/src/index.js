@@ -27,7 +27,7 @@ export default {
    contents.push({role:item.role,parts:[{text:textValue}]});
   }
   try{
-   const requestBody=JSON.stringify({systemInstruction:{parts:[{text:SYSTEM_INSTRUCTION}]},contents,generationConfig:{temperature:0.7,maxOutputTokens:2048}});
+   const requestBody=JSON.stringify({systemInstruction:{parts:[{text:SYSTEM_INSTRUCTION}]},contents,generationConfig:{temperature:0.7,maxOutputTokens:1024}});
    let upstream=null;
    let result=null;
    // Retry only temporary capacity/server failures; never retry authentication or invalid-request errors.
