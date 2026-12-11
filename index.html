@@ -11,15 +11,19 @@ async function submit(text){
  const value=(text??input.value).trim();if(!value||send.disabled)return;
  welcome.hidden=true;addMessage('user',value);history.push({role:'user',parts:[{text:value}]});
  input.value='';resize();send.disabled=true;
- const reply=addMessage('assistant','Thinking…');
+ const reply=addMessage('assistant','');
  try{
   const response=await fetch(API_URL+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:history.slice(-20)})});
-  const data=await response.json();
-  if(!response.ok) throw new Error(data.error||'The AI service returned an error.');
-  const answer=data.reply||'I could not generate a response. Please try again.';
-  reply.textContent=answer;history.push({role:'model',parts:[{text:answer}]});
- }catch(error){reply.textContent='Connection issue: '+error.message;history.pop();}
- finally{send.disabled=!input.value.trim();}
+  if(!response.ok){let data={};try{data=await response.json()}catch{}throw new Error(data.error||'The AI service returned an error.')}
+  if(!response.body)throw new Error('Streaming is not supported by this browser.');
+  const reader=response.body.getReader(),decoder=new TextDecoder();let answer='';
+  while(true){const {value,done}=await reader.read();if(done)break;answer+=decoder.decode(value,{stream:true});reply.textContent=answer}
+  answer+=decoder.decode();
+  if(answer.includes('[NTSAKO_STREAM_ERROR]'))throw new Error('The response was interrupted. Please try again.');
+  if(!answer.trim())throw new Error('The AI returned an empty response. Please try again.');
+  history.push({role:'model',parts:[{text:answer}]});
+ }catch(error){reply.textContent='Connection issue: '+error.message;history.pop()}
+ finally{send.disabled=!input.value.trim()}
 }
 document.getElementById('chatForm').addEventListener('submit',e=>{e.preventDefault();submit()});
 input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submit()}});
