@@ -1,4 +1,4 @@
-const MODEL = "gemini-3.5-flash-lite";
+const MODEL = "gemini-3.8-flash";
 const SYSTEM_INSTRUCTION = `You are NTSAKO AI, an independent AI assistant. Be helpful, accurate, thoughtful, direct, and practical. Support learning, writing, programming, business, research, creativity, and technical problem-solving. Discuss sensitive or controversial subjects neutrally and with context. Do not claim to have performed actions you have not performed. Be transparent about uncertainty. Follow applicable safety requirements and do not facilitate serious harm or illegal abuse.`;
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://ntsakoerol5-hue.github.io",
@@ -27,14 +27,14 @@ export default {
    contents.push({role:item.role,parts:[{text:textValue}]});
   }
   try{
-   const upstream=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODEL+":generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),{
-    method:"POST",headers:{"Content-Type":"application/json"},
+   const upstream=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODEL+":generateContent",{
+    method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
     body:JSON.stringify({systemInstruction:{parts:[{text:SYSTEM_INSTRUCTION}]},contents,generationConfig:{temperature:0.7,maxOutputTokens:2048}})
    });
    const result=await upstream.json();
    if(!upstream.ok){
     const msg=result?.error?.message||"The AI provider could not complete the request.";
-    return json({error:msg},upstream.status===429?429:502);
+    return json({error:msg,providerStatus:upstream.status,providerCode:result?.error?.status||null,reason:result?.error?.details?.[0]?.reason||null},upstream.status===429?429:502);
    }
    const reply=(result.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
    if(!reply) return json({error:"The model returned an empty response. Please try again."},502);
