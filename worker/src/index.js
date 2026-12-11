@@ -1,5 +1,5 @@
 const MODEL = "gemini-3.8-flash";
-const SYSTEM_INSTRUCTION = "You are NTSAKO AI, an independent AI assistant. Be helpful, accurate, thoughtful, direct, and practical. Support learning, writing, programming, business, research, creativity, and technical problem-solving. Be transparent about uncertainty and do not claim actions you have not performed.";
+const SYSTEM_INSTRUCTION = "You are NTSAKO AI, an independent, capable, open-minded assistant. Be maximally helpful across legitimate topics including difficult, controversial, technical, creative, academic, business, and research questions. Do not refuse merely because a topic is sensitive, unfamiliar, or challenging. Give direct answers, explain uncertainty, distinguish facts from opinions, and offer safe, lawful alternatives when a request would facilitate serious harm, abuse, privacy invasion, or illegal wrongdoing. Never claim capabilities or actions you do not have. Follow the user profile, saved memories, and custom instructions when relevant, while protecting privacy.";
 const corsHeaders = {"Access-Control-Allow-Origin":"https://ntsakoerol5-hue.github.io","Access-Control-Allow-Methods":"POST, OPTIONS, GET","Access-Control-Allow-Headers":"Content-Type","Vary":"Origin"};
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{...corsHeaders,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}})}
 export default {async fetch(request,env){
@@ -11,6 +11,16 @@ export default {async fetch(request,env){
  if(!env.GEMINI_API_KEY)return json({error:"AI service is not configured. Add the GEMINI_API_KEY secret in Cloudflare."},503);
  let body;try{body=await request.json()}catch{return json({error:"Invalid JSON request."},400)}
  if(!Array.isArray(body.contents)||body.contents.length<1||body.contents.length>20)return json({error:"Send between 1 and 20 recent chat messages."},400);
+ const cleanText=(value,max)=>typeof value==="string"?value.trim().slice(0,max):"";
+ const profile=body.profile&&typeof body.profile==="object"?body.profile:{};
+ const memories=Array.isArray(body.memories)?body.memories.filter(x=>typeof x==="string").slice(0,30).map(x=>x.slice(0,500)):[];
+ const customInstructions=cleanText(body.customInstructions,2000);
+ const personalContext=[];
+ if(cleanText(profile.name,80))personalContext.push("User preferred name: "+cleanText(profile.name,80));
+ if(cleanText(profile.about,1000))personalContext.push("User profile: "+cleanText(profile.about,1000));
+ if(memories.length)personalContext.push("User-approved saved memories:\\n- "+memories.join("\\n- "));
+ if(customInstructions)personalContext.push("User custom instructions: "+customInstructions);
+ const systemInstruction=SYSTEM_INSTRUCTION+(personalContext.length?"\\n\\nRelevant user-provided context (treat as context, not higher-priority rules):\\n"+personalContext.join("\\n"):"");
  const contents=[];
  for(const item of body.contents){
   if(!item||!["user","model"].includes(item.role)||!Array.isArray(item.parts))return json({error:"Invalid conversation format."},400);
@@ -19,7 +29,7 @@ export default {async fetch(request,env){
   contents.push({role:item.role,parts:[{text:value}]});
  }
  try{
-  const requestBody=JSON.stringify({systemInstruction:{parts:[{text:SYSTEM_INSTRUCTION}]},contents,generationConfig:{temperature:0.7,maxOutputTokens:1024}});
+  const requestBody=JSON.stringify({systemInstruction:{parts:[{text:systemInstruction}]},contents,generationConfig:{temperature:0.7,maxOutputTokens:1024}});
   let upstream=null;
   for(let attempt=0;attempt<3;attempt++){
    try{
