@@ -27,18 +27,31 @@ export default {
    contents.push({role:item.role,parts:[{text:textValue}]});
   }
   try{
-   const upstream=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODEL+":generateContent",{
-    method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
-    body:JSON.stringify({systemInstruction:{parts:[{text:SYSTEM_INSTRUCTION}]},contents,generationConfig:{temperature:0.7,maxOutputTokens:2048}})
-   });
-   const result=await upstream.json();
+   const requestBody=JSON.stringify({systemInstruction:{parts:[{text:SYSTEM_INSTRUCTION}]},contents,generationConfig:{temperature:0.7,maxOutputTokens:2048}});
+   let upstream=null;
+   let result=null;
+   // Retry only temporary capacity/server failures; never retry authentication or invalid-request errors.
+   for(let attempt=0;attempt<3;attempt++){
+    try{
+     upstream=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODEL+":generateContent",{
+      method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:requestBody
+     });
+     if(upstream.ok || ![429,500,502,503,504].includes(upstream.status)) break;
+     if(attempt<2) await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
+    }catch(error){
+     if(attempt===2) throw error;
+     await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
+    }
+   }
+   result=await upstream.json();
    if(!upstream.ok){
     const msg=result?.error?.message||"The AI provider could not complete the request.";
-    return json({error:msg,providerStatus:upstream.status,providerCode:result?.error?.status||null,reason:result?.error?.details?.[0]?.reason||null},upstream.status===429?429:502);
+    const temporary=[429,500,502,503,504].includes(upstream.status);
+    return json({error:temporary?"NTSAKO AI is temporarily busy. Please try again in a moment.":msg,providerStatus:upstream.status,providerCode:result?.error?.status||null,reason:result?.error?.details?.[0]?.reason||null},upstream.status===429?429:502);
    }
    const reply=(result.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
    if(!reply) return json({error:"The model returned an empty response. Please try again."},502);
    return json({reply});
-  }catch{return json({error:"Could not reach the AI provider. Please try again shortly."},502)}
+  }catch{return json({error:"Could not reach the AI provider after retrying. Please try again shortly."},502)}
  }
 };
